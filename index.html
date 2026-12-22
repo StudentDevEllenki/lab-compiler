@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab Compiler</title>
+<style>
+  :root { --ink:#1f2933; --mute:#5b6673; --line:#d9dee4; --go:#1a7f37; --go-dark:#136029; --warn:#8a4b00; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; height:100vh; display:flex; flex-direction:column; color:var(--ink);
+         font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:#fff; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:flex-end; padding:10px 14px;
+         border-bottom:1px solid var(--line); background:#f6f8fa; }
+  label { font-size:13px; color:var(--mute); display:block; }
+  input, select { display:block; margin-top:2px; font:inherit; color:var(--ink); padding:7px 9px; width:170px;
+          border:1px solid #aeb7c2; border-radius:6px; background:#fff; }
+  .btn { font:inherit; font-weight:600; padding:8px 14px; border-radius:6px; border:1px solid #aeb7c2;
+           background:#fff; color:var(--ink); cursor:pointer; text-decoration:none; display:inline-block; }
+  .btn.save { background:var(--go); border-color:var(--go); color:#fff; }
+  .btn.save:hover { background:var(--go-dark); }
+  .btn:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #6cb0ff; outline-offset:1px; }
+  .status { padding:7px 14px; font-size:14px; border-bottom:1px solid var(--line); color:var(--mute); }
+  .status.warn { color:var(--warn); background:#fff6e5; }
+  .status.ok { color:var(--go-dark); background:#eaf7ed; }
+  iframe { flex:1; min-height:380px; width:100%; border:0; }
+  .next { padding:10px 14px 12px; border-bottom:1px solid var(--line); background:#eaf7ed; }
+  .next ol { margin:4px 0 8px; padding-left:22px; }
+  .next code { background:#fff; border:1px solid var(--line); border-radius:4px; padding:2px 6px; word-break:break-all; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; }
+  textarea { width:100%; height:110px; margin-top:8px; font:13px/1.4 ui-monospace,Menlo,Consolas,monospace; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <label>GitHub username<input id="user" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label>Roll number<input id="roll" autocomplete="off" spellcheck="false"></label>
+    <label id="pickBox" hidden>File to save<select id="pick"></select></label>
+    <button class="btn save" id="save">Save to GitHub</button>
+    <button class="btn" id="make">First time? Create my repo</button>
+  </div>
+  <div class="status" id="status" role="status"></div>
+  <div class="next" id="next" hidden>
+    <strong id="nextTitle"></strong>
+    <ol id="steps"></ol>
+    <div>Your link: <code id="link"></code></div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="copyLink">Copy my link</button>
+      <button class="btn" id="update">Saved this before? Update it</button>
+      <button class="btn" id="close">Close</button>
+    </div>
+    <textarea id="manual" readonly hidden aria-label="Your code"></textarea>
+  </div>
+  <iframe id="oc" title="Code compiler" allow="clipboard-read; clipboard-write"></iframe>
+
+<script>
+// ---------------- SETTINGS ----------------
+// The LMS link can override the first two:  ?exp=experiment2&lang=python
+const SETTINGS = {
+  experiment: "experiment1",
+  language: "python",
+  repoPrefix: "ml-lab-",   // must match check_github.py
+  branch: "main",
+  mustRunFirst: true       // students must run the program before saving
+};
+// ------------------------------------------
+const $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const safe = (v, d) => /^[A-Za-z0-9_-]{1,40}$/.test(v || "") ? v : d;
+const exp = safe(q.get("exp"), SETTINGS.experiment);
+const lang = safe(q.get("lang"), SETTINGS.language);
+const MAX_URL = 6000;      // longer links can be rejected by GitHub
+
+let files = [], ranCode = null;
+document.title = "Lab Compiler: " + exp;
+$("oc").src = "https://onecompiler.com/embed/" + lang +
+  "?codeChangeEvent=true&hideLanguageSelection=true&hideNew=true";
+
+function say(text, kind) { $("status").textContent = text; $("status").className = "status " + (kind || ""); }
+say("Saving to folder: " + exp + ". Write your program, click Run, then click Save to GitHub.");
+
+window.addEventListener("message", e => {
+  if (e.origin !== "https://onecompiler.com" || e.source !== $("oc").contentWindow) return;
+  const d = e.data;
+  if (!d || !Array.isArray(d.files)) return;
+  files = d.files.filter(f => f && typeof f.name === "string" && typeof f.content === "string");
+  const names = files.map(f => f.name), old = $("pick").value;
+  if (names.join("\n") !== [...$("pick").options].map(o => o.value).join("\n")) {
+    $("pick").replaceChildren(...names.map(n => new Option(n, n)));
+    if (names.includes(old)) $("pick").value = old;
+    $("pickBox").hidden = names.length < 2;
+  }
+  if (d.action === "runComplete") {
+    ranCode = JSON.stringify(files);
+    say("Program finished running. Check your output, then click Save to GitHub.", "ok");
+  }
+});
+
+function who() {
+  const user = $("user").value.trim().replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "").replace(/^@/, "").split("/")[0];
+  const roll = $("roll").value.trim().toUpperCase();
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(user)) { say("Enter your GitHub username (not your email).", "warn"); $("user").focus(); return null; }
+  if (!/^[A-Z0-9]{4,20}$/.test(roll)) { say("Enter your roll number, using letters and numbers only.", "warn"); $("roll").focus(); return null; }
+  return { user, repo: SETTINGS.repoPrefix + roll };
+}
+
+function currentFile() {
+  if (!files.length) { say("Click Run in the compiler first, then save.", "warn"); return null; }
+  if (SETTINGS.mustRunFirst && ranCode !== JSON.stringify(files)) {
+    say("Your code has changed since the last run. Click Run first, then save.", "warn"); return null;
+  }
+  const f = files.find(x => x.name === $("pick").value) || files[0];
+  if (!f.content.trim()) { say("This file is empty. Write your program first.", "warn"); return null; }
+  return f;
+}
+
+function urls(w, f) {
+  const base = "https://github.com/" + w.user + "/" + w.repo;
+  const path = exp + "/" + f.name;
+  const tail = "/" + SETTINGS.branch + "/" + path.split("/").map(encodeURIComponent).join("/");
+  return { path, view: base + "/blob" + tail, edit: base + "/edit" + tail, create: base + "/new/" + SETTINGS.branch };
+}
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+  const t = document.createElement("textarea");
+  t.value = text; document.body.append(t); t.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+  t.remove(); return ok;
+}
+
+function open_(url) { window.open(url, "_blank", "noopener"); }
+
+function show(title, steps, u) {
+  $("nextTitle").textContent = title;
+  $("steps").replaceChildren(...steps.map(s => { const li = document.createElement("li"); li.textContent = s; return li; }));
+  $("link").textContent = u.view;
+  $("next").hidden = false;
+}
+function showCode(text) { $("manual").hidden = !text; $("manual").value = text || ""; }
+
+$("save").onclick = () => {
+  const w = who(); if (!w) return;
+  const f = currentFile(); if (!f) return;
+  const u = urls(w, f);
+  const name = u.create + "?filename=" + encodeURIComponent(u.path);
+  const full = name + "&value=" + encodeURIComponent(f.content);
+  const last = ["Click Commit changes, then Commit changes again.",
+                "Come back here, copy your link and paste it in the assignment."];
+  if (full.length <= MAX_URL) {
+    open_(full); showCode("");
+    show("Finish on the GitHub page that opened:", ["Check that your code is there.", ...last], u);
+  } else {
+    // Clipboard must be used while this page still has focus, so copy before opening.
+    copy(f.content).then(ok => { showCode(ok ? "" : f.content); });
+    open_(name);
+    show("Your program is long, so paste it yourself:", ["On GitHub, click in the big empty box and press Ctrl+V. (If nothing pastes, copy the code from the box below.)", ...last], u);
+  }
+  say("Page shows 404? Sign in to GitHub, check your username and roll number, and make sure your repo is created.");
+};
+
+$("update").onclick = () => {
+  const w = who(); if (!w) return;
+  const f = currentFile(); if (!f) return;
+  const u = urls(w, f);
+  copy(f.content).then(ok => { showCode(ok ? "" : f.content); });
+  open_(u.edit);
+  show("Update your saved file:", ["On GitHub, click in the code, press Ctrl+A, then Ctrl+V. (If nothing pastes, copy the code from the box below.)",
+    "Click Commit changes, then Commit changes again.", "Your link stays the same."], u);
+};
+
+$("make").onclick = () => {
+  const w = who(); if (!w) return;
+  open_("https://github.com/new?name=" + encodeURIComponent(w.repo) + "&visibility=public");
+  say("On GitHub: keep it Public, turn on Add README, then click Create repository. You only do this once.", "ok");
+};
+
+$("copyLink").onclick = async () => {
+  say(await copy($("link").textContent) ? "Link copied. Paste it in the assignment." : "Select the link and copy it yourself.", "ok");
+};
+$("close").onclick = () => { $("next").hidden = true; };
+</script>
+</body>
+</html>
