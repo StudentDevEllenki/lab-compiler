@@ -15,7 +15,6 @@
   label { font-size:13px; color:var(--mute); display:block; }
   input, select { display:block; margin-top:2px; font:inherit; color:var(--ink); padding:7px 9px; width:170px;
           border:1px solid #aeb7c2; border-radius:6px; background:#fff; }
-  input.wide { width:250px; }
   .btn { font:inherit; font-weight:600; padding:8px 14px; border-radius:6px; border:1px solid #aeb7c2;
            background:#fff; color:var(--ink); cursor:pointer; text-decoration:none; display:inline-block; }
   .btn.save { background:var(--go); border-color:var(--go); color:#fff; }
@@ -24,7 +23,9 @@
   .status { padding:7px 14px; font-size:14px; border-bottom:1px solid var(--line); color:var(--mute); }
   .status.warn { color:var(--warn); background:#fff6e5; }
   .status.ok { color:var(--go-dark); background:#eaf7ed; }
-  iframe { flex:1; min-height:380px; width:100%; border:0; }
+  /* OneCompiler hides Run and the language list below about 640px, so never go narrower. */
+  .frame { flex:1; min-height:380px; overflow-x:auto; display:flex; }
+  iframe { flex:1; min-width:680px; width:100%; border:0; }
   .next { padding:10px 14px 12px; border-bottom:1px solid var(--line); background:#eaf7ed; }
   .next ol { margin:4px 0 8px; padding-left:22px; }
   .next code { background:#fff; border:1px solid var(--line); border-radius:4px; padding:2px 6px; word-break:break-all; }
@@ -36,11 +37,6 @@
   <div class="bar">
     <label>Lab<select id="lab"></select></label>
     <label>Experiment<select id="exp"></select></label>
-    <label>Language<select id="lang"></select></label>
-    <label>Name (optional)<input id="name" maxlength="60" autocomplete="off"></label>
-    <label>Experiment title (optional)<input id="title" class="wide" maxlength="100" autocomplete="off"></label>
-  </div>
-  <div class="bar">
     <label>GitHub username<input id="user" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label>Roll number<input id="roll" autocomplete="off" spellcheck="false"></label>
     <label id="pickBox" hidden>File to save<select id="pick"></select></label>
@@ -64,7 +60,7 @@
     </div>
     <textarea id="manual" readonly hidden aria-label="Your code"></textarea>
   </div>
-  <iframe id="oc" title="Code compiler" allow="clipboard-read; clipboard-write"></iframe>
+  <div class="frame"><iframe id="oc" title="Code compiler" allow="clipboard-read; clipboard-write"></iframe></div>
 
 <script>
 // ---------------- SETTINGS: change these to match your college ----------------
@@ -81,11 +77,16 @@ const SETTINGS = {
   mustRunFirst: true       // students must run the program before saving
 };
 // ------------------------------------------------------------------------------
-// Languages: OneCompiler id -> [name shown, comment mark]
-const LANGS = {
-  python: ["Python", "#"], java: ["Java", "//"], c: ["C", "//"], cpp: ["C++", "//"],
-  javascript: ["JavaScript", "//"], r: ["R", "#"], mysql: ["MySQL", "--"]
+// How to write a comment, by file type. Used for the details added at the top of
+// the saved file. File types not listed here are saved without those details.
+const MARKS = {
+  "#": "py rb r sh pl ex exs jl nim tcl coffee cr ps1 awk raku",
+  "//": "java c cpp cc cs js jsx ts tsx kt kts go rs swift scala dart groovy d fs pas zig hx php",
+  "--": "sql lua hs adb elm",
+  ";": "clj lisp scm rkt asm"
 };
+// The same file type can belong to two languages, so these go by language instead.
+const MARK_BY_LANGUAGE = { prolog: "%", octave: "%", matlab: "%", objectivec: "//" };
 const $ = id => document.getElementById(id);
 const q = new URLSearchParams(location.search);
 const MAX_URL = 6000;      // longer links can be rejected by GitHub
@@ -96,17 +97,16 @@ let lang = "", edited = false;
 function say(text, kind) { $("status").textContent = text; $("status").className = "status " + (kind || ""); }
 
 function loadCompiler(id) {
-  lang = id; $("lang").value = id; files = []; ranCode = null; edited = false;
+  lang = id; files = []; ranCode = null; edited = false;
   $("pickBox").hidden = true; $("next").hidden = true;
   $("oc").src = "https://onecompiler.com/embed/" + id +
-    "?codeChangeEvent=true&hideLanguageSelection=true&hideNew=true";
+    "?codeChangeEvent=true&hideNew=true";
 }
 
 function askSwitch(id) {
   if (id === lang) { $("ask").hidden = true; return; }
   if (!edited) { loadCompiler(id); return; }
-  $("lang").value = lang;             // stay on the current language until they answer
-  $("askText").textContent = "Switching to " + LANGS[id][0] + " will clear the code you typed.";
+  $("askText").textContent = "This lab normally uses " + id + ". Switching will clear the code you typed.";
   $("askYes").onclick = () => { $("ask").hidden = true; loadCompiler(id); };
   $("askNo").onclick = () => { $("ask").hidden = true; };
   $("ask").hidden = false;
@@ -128,7 +128,6 @@ function fillExperiments() {
 }
 
 $("lab").replaceChildren(new Option("Choose...", ""), ...LABS.map(l => new Option(l.name, l.id)));
-$("lang").replaceChildren(...Object.keys(LANGS).map(k => new Option(LANGS[k][0], k)));
 $("lab").onchange = () => {
   $("exp").value = "";                // never carry an experiment over to another lab
   fillExperiments(); place();
@@ -136,7 +135,6 @@ $("lab").onchange = () => {
   if (l) askSwitch(l.language);
 };
 $("exp").onchange = place;
-$("lang").onchange = () => askSwitch($("lang").value);
 
 // Optional: a link such as ?lab=ml&exp=experiment1&lang=python chooses for the student.
 const startLab = LABS.find(l => l.id === (q.get("lab") || "").toLowerCase());
@@ -144,13 +142,16 @@ if (startLab) $("lab").value = startLab.id;
 fillExperiments();
 const startExp = (q.get("exp") || "").toLowerCase();
 if ([...$("exp").options].some(o => o.value === startExp)) $("exp").value = startExp;
-loadCompiler(LANGS[q.get("lang")] ? q.get("lang") : startLab ? startLab.language : "python");
+loadCompiler(/^[a-z0-9]{1,20}$/.test(q.get("lang") || "") ? q.get("lang") : startLab ? startLab.language : "python");
 place();
 
 window.addEventListener("message", e => {
   if (e.origin !== "https://onecompiler.com" || e.source !== $("oc").contentWindow) return;
   const d = e.data;
-  if (!d || !Array.isArray(d.files) || (d.language && d.language !== lang)) return;
+  if (!d || !Array.isArray(d.files)) return;
+  if (typeof d.language === "string" && d.language !== lang) {   // student picked another language in the compiler
+    lang = d.language; ranCode = null; edited = false; $("ask").hidden = true; $("next").hidden = true;
+  } else edited = true;
   files = d.files.filter(f => f && typeof f.name === "string" && typeof f.content === "string");
   const names = files.map(f => f.name), old = $("pick").value;
   if (names.join("\n") !== [...$("pick").options].map(o => o.value).join("\n")) {
@@ -158,7 +159,6 @@ window.addEventListener("message", e => {
     if (names.includes(old)) $("pick").value = old;
     $("pickBox").hidden = names.length < 2;
   }
-  edited = true;
   if (d.action === "runComplete") {
     ranCode = JSON.stringify(files);
     say("Program finished running. Check your output, then click Save to GitHub.", "ok");
@@ -177,7 +177,8 @@ function who() {
 function currentFile() {
   if (!$("exp").value) { say("Choose your experiment first.", "warn"); $("exp").focus(); return null; }
   if (!files.length) { say("Click Run in the compiler first, then save.", "warn"); return null; }
-  if (SETTINGS.mustRunFirst && ranCode !== JSON.stringify(files)) {
+  const webPage = /\.html?$/i.test(files[0].name);   // web pages show a preview, they do not "run"
+  if (SETTINGS.mustRunFirst && !webPage && ranCode !== JSON.stringify(files)) {
     say("Your code has changed since the last run. Click Run first, then save.", "warn"); return null;
   }
   const f = files.find(x => x.name === $("pick").value) || files[0];
@@ -185,13 +186,26 @@ function currentFile() {
   return f;
 }
 
+// Some files must keep their first line first (#!/bin/bash, <?php, <!DOCTYPE>), so go after it.
+function addTop(code, top, first) {
+  const m = code.match(first);
+  return m ? m[0] + "\n" + top + "\n" + code.slice(m[0].length) : top + "\n\n" + code;
+}
+
 // Adds the student's details as comments at the top of the saved file.
 function withDetails(w, f) {
-  const l = LABS.find(x => x.id === $("lab").value), one = v => v.replace(/\s+/g, " ").trim();
+  const l = LABS.find(x => x.id === $("lab").value);
   const now = new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
-  const rows = [["Name", one($("name").value)], ["Roll number", w.roll], ["Lab", l.name],
-    ["Experiment", $("exp").value.slice(10) + (one($("title").value) ? " - " + one($("title").value) : "")], ["Saved on", now]];
-  return rows.filter(x => x[1]).map(x => LANGS[lang][1] + " " + x[0] + ": " + x[1]).join("\n") + "\n\n" + f.content;
+  const rows = [["Roll number", w.roll], ["Lab", l.name],
+    ["Experiment", $("exp").value.slice(10)], ["Saved on", now]];
+  const lines = rows.map(x => x[0] + ": " + x[1]);
+  const ext = f.name.split(".").pop().toLowerCase();
+  if (/^html?$/.test(ext)) return addTop(f.content, "<!--\n" + lines.join("\n").replace(/--/g, "- -") + "\n-->", /^\s*<!doctype[^>]*>/i);
+  const mark = MARK_BY_LANGUAGE[lang] || Object.keys(MARKS).find(m => MARKS[m].split(" ").includes(ext));
+  if (!mark) return f.content;
+  const top = lines.map(x => mark + " " + x).join("\n");
+  if (ext === "php") return /^\s*<\?php/.test(f.content) ? addTop(f.content, top, /^\s*<\?php/) : f.content;
+  return addTop(f.content, top, /^#!.*/);
 }
 
 function urls(w, f) {
