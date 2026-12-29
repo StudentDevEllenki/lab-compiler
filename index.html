@@ -36,7 +36,7 @@
   .row { display:flex; flex-wrap:wrap; gap:8px; }
   textarea { width:100%; height:110px; margin-top:8px; font:13px/1.4 ui-monospace,Menlo,Consolas,monospace; }
   /* Web Project mode */
-  .web { flex:1; min-height:480px; display:grid; grid-template-columns:1fr 1fr; }
+  .web { flex:1; min-height:480px; display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); }
   .pane { display:flex; flex-direction:column; min-width:0; min-height:0; }
   .pane + .pane { border-left:1px solid var(--line); }
   .tools { display:flex; flex-wrap:wrap; gap:6px; padding:6px 8px; align-items:center;
@@ -44,15 +44,28 @@
   .tools .btn { padding:4px 9px; font-size:13px; }
   .tools input { width:150px; margin:0; padding:4px 7px; }
   .btn.on { background:var(--ink); border-color:var(--ink); color:#fff; }
-  .edit { flex:1; min-height:200px; position:relative; }
+  .work { flex:1; min-height:200px; display:flex; }
+  .tree { width:180px; flex:none; overflow:auto; border-right:1px solid var(--line); background:#fafbfc; padding-bottom:8px; }
+  .tree .head { padding:8px 10px 4px; font-size:12px; font-weight:600; letter-spacing:.06em; color:var(--mute); }
+  .tree button { display:block; width:100%; border:0; background:none; font:inherit; font-size:14px; text-align:left; color:var(--ink);
+                 padding:5px 10px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tree button:hover { background:#eef1f4; } .tree button.on { background:#dde5ee; font-weight:600; }
+  .tree button:focus-visible { outline:3px solid #6cb0ff; outline-offset:-3px; }
+  .edit { flex:1; min-width:0; position:relative; }
   .edit .CodeMirror { position:absolute; inset:0; height:100%; font-size:14px; }
   .edit textarea { position:absolute; inset:0; height:100%; margin:0; border:0; padding:8px; resize:none; font-size:14px; }
   .stage { flex:1; min-height:200px; overflow:hidden; background:#e8ecf0; position:relative; }
   .stage iframe { position:absolute; top:0; left:0; min-width:0; flex:none; background:#fff; transform-origin:0 0; }
+  .web .py { display:none; } .web.python .site { display:none; } .web.python .py { display:block; }
+  .web.python button.py { display:inline-block; }
+  .inbox { padding:8px 10px; border-bottom:1px solid var(--line); font-size:13px; color:var(--mute); }
+  .inbox textarea { display:block; width:100%; height:54px; min-height:0; margin:4px 0 0; }
+  .out { flex:1; min-height:200px; overflow:auto; padding:10px; font:14px/1.45 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; background:#fff; }
+  .out .err { color:#b42318; } .out .info { color:var(--mute); } .out img { display:block; max-width:100%; }
   .notes { max-height:110px; overflow:auto; margin:0; padding:6px 10px; border-top:1px solid var(--line);
            font:13px/1.4 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; background:#fff6e5; color:var(--warn); }
   @media (max-width:760px) {
-    .web { display:block; } .edit, .stage { height:420px; flex:none; }
+    .web { display:block; } .work, .stage, .out { height:420px; flex:none; } .tree { width:140px; }
     .pane + .pane { border-left:0; border-top:1px solid var(--line); }
   }
 </style>
@@ -88,30 +101,37 @@
   <div class="frame"><iframe id="oc" title="Code compiler" allow="clipboard-read; clipboard-write"></iframe></div>
   <div class="web" id="web" hidden>
     <div class="pane">
-      <div class="tools" id="tabs"></div>
       <div class="tools">
         <button class="btn" id="fNew">New file</button>
+        <button class="btn" id="fFolder">New folder</button>
         <button class="btn" id="fRename">Rename</button>
         <button class="btn" id="fDelete">Delete</button>
         <button class="btn" id="fAdd">Add from computer</button>
         <input type="file" id="fPick" multiple hidden>
-        <span id="nameBox" hidden><input id="nameText" aria-label="File name" autocomplete="off" spellcheck="false" style="display:inline-block">
+        <span id="nameBox" hidden><span id="nameHint"></span> <input id="nameText" aria-label="File name" autocomplete="off" spellcheck="false" style="display:inline-block">
           <button class="btn" id="nameOk">OK</button> <button class="btn" id="nameNo">Cancel</button></span>
       </div>
-      <div class="edit" id="edit"></div>
+      <div class="work">
+        <nav class="tree" aria-label="Files"><div class="head">EXPLORER</div><div id="tabs"></div></nav>
+        <div class="edit" id="edit"></div>
+      </div>
     </div>
     <div class="pane">
       <div class="tools">
         <button class="btn save" id="wRun">Run</button>
-        <button class="btn" data-w="425">Mobile 425</button>
-        <button class="btn" data-w="768">Tablet 768</button>
-        <button class="btn" data-w="1024">Desktop 1024</button>
-        <button class="btn on" data-w="0">Fit</button>
-        <button class="btn" id="wClear" title="Forgets accounts and cart items your site stored in this browser">Clear site data</button>
+        <button class="btn py" id="pyStop" disabled>Stop</button>
+        <button class="btn site" data-w="425">Mobile 425</button>
+        <button class="btn site" data-w="768">Tablet 768</button>
+        <button class="btn site" data-w="1024">Desktop 1024</button>
+        <button class="btn site on" data-w="0">Fit</button>
+        <button class="btn site" id="wClear" title="Forgets accounts and cart items your site stored in this browser">Clear site data</button>
         <a class="btn" id="wFull" target="_blank" rel="noopener" hidden>Open in full window</a>
         <span id="wPage"></span>
       </div>
-      <div class="stage" id="stage"><iframe id="view" title="Your website"></iframe></div>
+      <label class="inbox py">Input, if your program asks for any (one line for each input)
+        <textarea id="pyIn" spellcheck="false"></textarea></label>
+      <div class="out py" id="pyOut" role="log" aria-label="Output"></div>
+      <div class="stage site" id="stage"><iframe id="view" title="Your website"></iframe></div>
       <pre class="notes" id="notes" hidden></pre>
     </div>
   </div>
@@ -119,7 +139,10 @@
 <script>
 // ---------------- SETTINGS: change these to match your college ----------------
 // One line per lab:  id (used in the repo name), name shown, language, how many experiments
-// Use language "web" for labs that build websites from several HTML, CSS and JavaScript files.
+// For labs that build websites, "html" uses OneCompiler. If its preview does not work on your
+// network, change "html" to "web" to use this page's own editor and preview (needs sw.js).
+// "nltk" runs Python inside the student's browser. Use it for programs that need NLTK.
+// If some experiments need another language, add byExperiment, such as { 1: "html", 6: "java" }.
 const LABS = [
    { id: "ds",      name: "Data Structures",                                   language: "c",      experiments: 12 },
   { id: "python",  name: "Python Programming",                                language: "python", experiments: 12 },
@@ -132,7 +155,7 @@ const LABS = [
   { id: "bdt",     name: "Big Data Technologies",                             language: "java",   experiments: 12 },
   { id: "cns",     name: "Cryptography and Network Security",                 language: "java",   experiments: 12 },
   { id: "da",      name: "Data Analytics",                                    language: "python", experiments: 12 },
-  { id: "nlp",     name: "Natural Language Processing",                       language: "python", experiments: 12 },
+  { id: "nlp",     name: "Natural Language Processing",                       language: "nltk",   experiments: 12 },
   { id: "dwbi",    name: "Data Warehousing and Business Intelligence",        language: "mysql",  experiments: 12 },
   { id: "cse",     name: "Cyber Security Essentials",                         language: "python", experiments: 12 },
   { id: "ccdf",    name: "Cyber Crime Investigation and Digital Forensics",   language: "python", experiments: 12 },
@@ -172,7 +195,8 @@ const STARTERS = {
     "style.css": "/* Write your styles here */\n",
     "script.js": "// Write your JavaScript here\n"
   },
-  "web/experiment1": {
+  "node/experiment1": {
+    "index.html": page("Shopping cart", SHOP, "Home page"),
     "signup.html": page("Create an account", SHOP, "Form: full name, email, username, password"),
     "login.html": page("Login", SHOP, "Form: username, password, and a button to show or hide the password"),
     "fruit-aisle.html": page("Fruit aisle", SHOP, "Fruit items, each with an Add To Cart button"),
@@ -182,6 +206,15 @@ const STARTERS = {
     "script.js": "// Sign up, login, show/hide password and cart code\n"
   }
 };
+STARTERS["web/experiment1"] = STARTERS["node/experiment1"];
+STARTERS.nltk = { "main.py": `import nltk
+
+# The word lists your program needs. They download once, then stay in this browser.
+for name in ["punkt_tab", "stopwords", "wordnet"]:
+    nltk.download(name)
+
+# Write your program here
+` };
 // ------------------------------------------------------------------------------
 // How to write a comment, by file type. Used for the details added at the top of
 // the saved file. File types not listed here are saved without those details.
@@ -202,36 +235,63 @@ let lang = "", edited = false;
 let active = "", project = "", cm = null, plain = null, docs = {}, width = 0, runs = 0, naming = "", lastPage = "";
 let deleteArmed = false;
 const RUN_ID = "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const isWeb = () => lang === "web";
+const isPy = () => lang === "nltk";
+const isWeb = () => lang === "web" || isPy();   // both use this page's own editor
 const ALL = "*";                       // cannot be a real file name
-const saveAll = () => isWeb() || (files.length > 1 && $("pick").value === ALL);
+const saveAll = () => isWeb() ? files.length > 1 : (files.length > 1 && $("pick").value === ALL);
 
 function say(text, kind) { $("status").textContent = text; $("status").className = "status " + (kind || ""); }
+
+// The language for a lab, or for one experiment when the lab lists it in byExperiment.
+const langFor = l => (l.byExperiment || {})[$("exp").value.slice(10)] || l.language;
 
 function loadCompiler(id) {
   lang = id; files = []; ranCode = null; edited = false;
   $("pickBox").hidden = true; $("next").hidden = true;
   $("oc").parentNode.hidden = isWeb();
   $("web").hidden = !isWeb() || !$("exp").value;
+  $("web").classList.toggle("python", isPy());
   if (isWeb()) { $("oc").src = "about:blank"; project = ""; openProject(); return; }
   $("oc").src = "https://onecompiler.com/embed/" + id +
-    "?codeChangeEvent=true&hideNew=true";
+    "?codeChangeEvent=true&hideNew=true" + (id === "html" ? "&listenToEvents=true" : "");
+  loadStarters();
+}
+
+// Puts an experiment's starting files into OneCompiler. It only listens once it has finished
+// loading, so keep sending until it reports the files back.
+let starters = null, sending = 0;
+const same = (a, b) => a.length === b.length && b.every(x => a.some(y => y.name === x.name && y.content === x.content));
+function loadStarters() {
+  clearInterval(sending); starters = null;
+  const l = LABS.find(x => x.id === $("lab").value);
+  if (lang !== "html" || !l || !$("exp").value || langFor(l) !== "html") return;
+  starters = Object.entries(STARTERS[l.id + "/" + $("exp").value] || STARTERS["default"]).map(([name, content]) => ({ name, content }));
+  let tries = 0;
+  const send = () => {
+    if (++tries > 60) { clearInterval(sending); return; }
+    $("oc").contentWindow.postMessage({ eventType: "populateCode", language: "html", files: starters }, "https://onecompiler.com");
+  };
+  sending = setInterval(send, 700);
+}
+
+function askFirst(text, yes) {
+  $("askText").textContent = text;
+  $("askYes").onclick = () => { $("ask").hidden = true; yes(); };
+  $("askNo").onclick = () => { $("ask").hidden = true; };
+  $("ask").hidden = false;
 }
 
 function askSwitch(id) {
   if (id === lang) { $("ask").hidden = true; return; }
   if (!edited) { loadCompiler(id); return; }
-  $("askText").textContent = "This lab normally uses " + id + ". Switching will clear the code you typed.";
-  $("askYes").onclick = () => { $("ask").hidden = true; loadCompiler(id); };
-  $("askNo").onclick = () => { $("ask").hidden = true; };
-  $("ask").hidden = false;
+  askFirst("This experiment normally uses " + id + ". Switching will clear the code you typed.", () => loadCompiler(id));
 }
 
 function place() {
   $("next").hidden = true;            // an old link must not be copied for a new experiment
   const l = LABS.find(x => x.id === $("lab").value);
   if (isWeb() && $("exp").value) say("You are in: " + (l ? l.name + " lab, " : "") + "Experiment " + $("exp").value.slice(10) +
-    ". Write your pages, click Run to see your site, then click Save to GitHub.");
+    (isPy() ? ". Write your program, click Run, then click Save to GitHub." : ". Write your pages, click Run to see your site, then click Save to GitHub."));
   else if (l && $("exp").value) say("You are in: " + l.name + " lab, Experiment " + $("exp").value.slice(10) +
     ". Write your program, click Run, then click Save to GitHub.");
   else say("Start by choosing your lab and experiment.");
@@ -252,7 +312,17 @@ $("lab").onchange = () => {
   if (l) askSwitch(l.language);
 };
 $("pick").onchange = () => { $("next").hidden = true; };
-$("exp").onchange = () => { if (isWeb()) openProject(); place(); };
+$("exp").onchange = () => { 
+  $("ask").hidden = true;
+  const l = LABS.find(x => x.id === $("lab").value);
+  if (l && l.byExperiment && $("exp").value && langFor(l) !== lang) askSwitch(langFor(l));
+  else if (isWeb()) openProject();
+  else if (lang === "html" && $("exp").value) {
+    if (edited) askFirst("Load the starting files for this experiment? This will clear the code you typed.", loadStarters);
+    else loadStarters();
+  }
+  place();
+};
 
 // Optional: a link such as ?lab=ml&exp=experiment1&lang=python chooses for the student.
 const startLab = LABS.find(l => l.id === (q.get("lab") || "").toLowerCase());
@@ -261,7 +331,7 @@ fillExperiments();
 const startExp = (q.get("exp") || "").toLowerCase();
 if ([...$("exp").options].some(o => o.value === startExp)) $("exp").value = startExp;
 function begin() {
-  loadCompiler(/^[a-z0-9]{1,20}$/.test(q.get("lang") || "") ? q.get("lang") : startLab ? startLab.language : "python");
+  loadCompiler(/^[a-z0-9]{1,20}$/.test(q.get("lang") || "") ? q.get("lang") : startLab ? langFor(startLab) : "python");
   place();
 }
 
@@ -269,10 +339,12 @@ window.addEventListener("message", e => {
   if (e.origin !== "https://onecompiler.com" || e.source !== $("oc").contentWindow || isWeb()) return;
   const d = e.data;
   if (!d || !Array.isArray(d.files)) return;
+  if (d.language === "" && !d.files.length) return;       // sent just before new files are loaded
   if (typeof d.language === "string" && d.language !== lang) {   // student picked another language in the compiler
     lang = d.language; ranCode = null; edited = false; $("ask").hidden = true; $("next").hidden = true;
   } else edited = true;
   files = d.files.filter(f => f && typeof f.name === "string" && typeof f.content === "string");
+  if (starters && same(files, starters)) { clearInterval(sending); edited = false; }
   const names = files.map(f => f.name), old = $("pick").value;
   if (names.join("\n") !== [...$("pick").options].map(o => o.value).filter(v => v !== ALL).join("\n")) {
     const hadChoice = !$("pickBox").hidden;          // with several files, "All files" is chosen until the student picks one
@@ -302,6 +374,8 @@ function currentFile() {
     if (SETTINGS.mustRunFirst && ranCode !== JSON.stringify(files)) {
       say("Your files have changed since the last run. Click Run first, then save.", "warn"); return null;
     }
+    const empty = files.find(x => x.b64 === undefined && !x.content.trim());
+    if (isPy() && empty) { say(empty.name + " is empty. Fill it in or delete it, then save.", "warn"); return null; }
     return files[0];
   }
   const f = files.find(x => x.name === $("pick").value) || files[0];
@@ -491,9 +565,9 @@ $("close").onclick = () => { $("next").hidden = true; };
 // ============================ WEB PROJECT MODE ============================
 // files holds { name, content } for text, and { name, b64 } for pictures.
 const MIME = { html:"text/html", htm:"text/html", css:"text/css", js:"text/javascript", json:"application/json",
-  svg:"image/svg+xml", txt:"text/plain", md:"text/plain", png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg",
+  svg:"image/svg+xml", txt:"text/plain", md:"text/plain", csv:"text/csv", py:"text/x-python", png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg",
   gif:"image/gif", webp:"image/webp", ico:"image/x-icon" };
-const TEXT = ["html", "htm", "css", "js", "json", "svg", "txt", "md"];
+const TEXT = ["html", "htm", "css", "js", "json", "svg", "txt", "md", "csv", "py"];
 const extOf = n => n.split(".").pop().toLowerCase();
 const isPage = n => /\.html?$/i.test(n);
 const bytesOf = f => f.b64 !== undefined ? Uint8Array.from(atob(f.b64), c => c.charCodeAt(0)) : new TextEncoder().encode(f.content);
@@ -516,9 +590,10 @@ function openProject() {
   project = exp ? ($("lab").value || "web") + "/" + exp : "";
   if (!exp) return;
   try { files = JSON.parse(sessionStorage.getItem("lab:" + project)) || []; } catch (e) {}
-  if (!files.length) files = Object.entries(STARTERS[project] || STARTERS["default"]).map(([name, content]) => ({ name, content }));
+  if (!files.length) files = Object.entries(STARTERS[project] || STARTERS[isPy() ? "nltk" : "default"]).map(([name, content]) => ({ name, content }));
+  pyReset();
   $("wFull").hidden = window.top === window;
-  $("wFull").href = location.pathname + "?lab=" + encodeURIComponent($("lab").value) + "&exp=" + exp + "&lang=web";
+  $("wFull").href = location.pathname + "?lab=" + encodeURIComponent($("lab").value) + "&exp=" + exp + "&lang=" + lang;
   startEditor(); openFile(files[0].name);
 }
 
@@ -542,6 +617,7 @@ function startEditor() {
     await Promise.all([
       js("mode/xml/xml.js", "sha384-KX/+LdYWr3JcKfT7HK55DC3oPVJwnJSympb1qoO14sxVDtDIg+xHPVLltqJEbitI"),
       js("mode/javascript/javascript.js", "sha384-UEBcG5Bts/NmkO8UcF+Jq5qLb7Z1SVsz66bvds73oF8/I6p33YGu3l9bgAs27nNj"),
+      js("mode/python/python.js", "sha384-HcVkwdWB4VAA451RvHXtgHgKx0HvmXKY5p1sOBHIK1IpkZJ4CnOzGULahXqEzcGX"),
       js("mode/css/css.js", "sha384-ZD4C1ohrucZOfP7+jQSuBELICO7Z73CFD5stbjic1D3DbZk88mqj3KsRjSml/NCK"),
       js("addon/edit/closetag.js", "sha384-i4ai3UXE5wIk3ILN77PB9DhNmku+sefNKDTHXRvsrYX2bxWzm+EDmoBui5wsNU2v"),
       js("addon/edit/closebrackets.js", "sha384-pF/JiVjqZ1pMXmw6/3YCvu7PgYNcVJTxusZ7AuvTvSFR9iw74b85dWF5WYXeQ5t5")]);
@@ -564,39 +640,67 @@ function openFile(name) {
   active = f.name;
   const picture = f.b64 !== undefined, text = picture ? "This is a picture. Use it in a page like this:\n<img src=\"" + f.name + "\" alt=\"\">" : f.content;
   if (cm) {
-    const mode = { html: "htmlmixed", htm: "htmlmixed", svg: "xml", css: "css", js: "javascript", json: "javascript" }[extOf(f.name)] || "text/plain";
+    const mode = { html: "htmlmixed", htm: "htmlmixed", svg: "xml", css: "css", js: "javascript", json: "javascript", py: "python" }[extOf(f.name)] || "text/plain";
     docs[active] = docs[active] || new CodeMirror.Doc(text, mode);
     if (cm.getDoc() !== docs[active]) cm.swapDoc(docs[active]);
-    cm.setOption("readOnly", picture); cm.refresh();
+    cm.setOption("readOnly", picture);
+    cm.setOption("indentUnit", mode === "python" ? 4 : 2);
+    cm.setOption("extraKeys", mode === "python" ? { Tab: c => c.somethingSelected() ? c.indentSelection("add") : c.replaceSelection("    ") } : {});
+    cm.refresh();
   } else { plain.value = text; plain.readOnly = picture; }
   disarm(); drawTabs();
 }
 
+// The file explorer: folders first, then files, in name order. Click a folder to open or close it.
+const shut = new Set();
 function drawTabs() {
-  $("tabs").replaceChildren(...files.map(f => {
+  const box = $("tabs"), rows = [], order = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+  const row = (text, depth, title, run) => {
     const b = document.createElement("button");
-    b.className = "btn" + (f.name === active ? " on" : ""); b.textContent = f.name;
-    if (f.name === active) b.setAttribute("aria-current", "true");
-    b.onclick = () => { closeName(); openFile(f.name); };
-    return b;
-  }));
+    b.textContent = text; b.title = title; b.style.paddingLeft = 10 + depth * 14 + "px"; b.onclick = run;
+    rows.push(b); return b;
+  };
+  const walk = (at, depth) => {
+    const inside = files.map(f => f.name).filter(n => n.startsWith(at)).map(n => n.slice(at.length));
+    const folders = [...new Set(inside.filter(n => n.includes("/")).map(n => n.split("/")[0]))].sort(order);
+    for (const d of folders) {
+      const path = at + d + "/", closed = shut.has(path);
+      row((closed ? "\u25B8 " : "\u25BE ") + "\uD83D\uDCC1 " + d, depth, path, () => { closed ? shut.delete(path) : shut.add(path); drawTabs(); })
+        .setAttribute("aria-expanded", String(!closed));
+      if (!closed) walk(path, depth + 1);
+    }
+    for (const n of inside.filter(n => !n.includes("/")).sort(order)) {
+      const b = row(n, depth, at + n, () => { closeName(); openFile(at + n); });
+      if (at + n === active) { b.className = "on"; b.setAttribute("aria-current", "true"); }
+    }
+  };
+  walk("", 0); box.replaceChildren(...rows);
 }
 
 // Pop-up boxes are blocked inside the LMS, so names are typed on the page itself.
-function askName(why, value) { naming = why; disarm(); $("nameText").value = value; $("nameBox").hidden = false; $("nameText").focus(); }
+function askName(why, value) { naming = why; disarm();
+  $("nameHint").textContent = { new: "File name:", folder: "Folder name:", rename: "New name:" }[why]; $("nameText").value = value; $("nameBox").hidden = false; $("nameText").focus(); }
 function closeName() { naming = ""; $("nameBox").hidden = true; }
 function goodName(n, picture) {
   if (!/^[A-Za-z0-9_-][A-Za-z0-9._-]*(\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$/.test(n)) { say("File names can use letters, numbers, - and _ only, with no spaces.", "warn"); return false; }
-  if (!n.includes(".") || !(picture ? MIME[extOf(n)] && !TEXT.includes(extOf(n)) : TEXT.includes(extOf(n)))) { say("Add the right ending to the name, such as .html, .css or .js.", "warn"); return false; }
+  if (!n.includes(".") || !(picture ? MIME[extOf(n)] && !TEXT.includes(extOf(n)) : TEXT.includes(extOf(n)))) { say("Add the right ending to the name, such as " + (isPy() ? ".py or .txt." : ".html, .css or .js."), "warn"); return false; }
   if (files.some(f => f.name.toLowerCase() === n.toLowerCase())) { say("There is already a file called " + n + ".", "warn"); return false; }
   return true;
 }
-$("fNew").onclick = () => askName("new", "");
+// A new file starts in the folder of the file that is open.
+$("fNew").onclick = () => askName("new", active.slice(0, active.lastIndexOf("/") + 1));
+$("fFolder").onclick = () => askName("folder", "");
 $("fRename").onclick = () => askName("rename", active);
 $("nameNo").onclick = closeName;
 $("nameText").onkeydown = e => { if (e.key === "Enter") $("nameOk").click(); if (e.key === "Escape") closeName(); };
 $("nameOk").onclick = () => {
   const n = $("nameText").value.trim(), f = files.find(x => x.name === active);
+  if (naming === "folder") {           // like GitHub, a folder exists once it has a file in it
+    const d = n.replace(/\/+$/, "");
+    if (!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*$/.test(d)) { say("Folder names can use letters, numbers, - and _ only, with no spaces.", "warn"); return; }
+    askName("new", d + "/"); say("Now add the name of the first file in this folder, such as " + d + "/style.css.");
+    return;
+  }
   if (naming === "rename") {
     if (n === active) { closeName(); return; }
     if (!goodName(n, f.b64 !== undefined)) return;
@@ -606,6 +710,7 @@ $("nameOk").onclick = () => {
     if (!goodName(n)) return;
     files.push({ name: n, content: "" });
   }
+  n.split("/").slice(0, -1).reduce((p, d) => { shut.delete(p + d + "/"); return p + d + "/"; }, "");
   closeName(); keep(); openFile(n);
 };
 function disarm() { deleteArmed = false; $("fDelete").textContent = "Delete"; }
@@ -661,6 +766,7 @@ window.addEventListener("message", e => {
 });
 
 $("wRun").onclick = async () => {
+  if (isPy()) { runPython(); return; }
   const start = isPage(active) ? active : files.some(f => f.name === lastPage) ? lastPage : (files.find(f => isPage(f.name)) || {}).name;
   if (!start) { say("Add an HTML file first. The preview needs a page to show.", "warn"); return; }
   const now = JSON.stringify(files), base = new URL("preview/" + RUN_ID + "/", location.href.split(/[?#]/)[0]).href;
@@ -710,9 +816,216 @@ new ResizeObserver(fit).observe($("stage"));
 
 // Removes the details added by an earlier save, so they are not repeated.
 function dropDetails(t) {
-  return t.replace(/<!--\nRoll number: [^\n]*\nLab: [^\n]*\nExperiment: [^\n]*\nSaved on: [^\n]*\n-->\n/, "")
+  return t.replace(/^# Roll number: [^\n]*\n# Lab: [^\n]*\n# Experiment: [^\n]*\n# Saved on: [^\n]*\n\n?/, "")
+          .replace(/<!--\nRoll number: [^\n]*\nLab: [^\n]*\nExperiment: [^\n]*\nSaved on: [^\n]*\n-->\n/, "")
           .replace(/^\/\/ Roll number: [^\n]*\n\/\/ Lab: [^\n]*\n\/\/ Experiment: [^\n]*\n\/\/ Saved on: [^\n]*\n\n?/, "");
 }
+// ============================ PYTHON IN THE BROWSER ============================
+// OneCompiler has no NLTK and cannot install it, so these programs run here with Pyodide
+// (Python for browsers). A worker does the running, so Stop always works.
+const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
+let py = null, pyBusy = null, pyChars = 0;
+
+function pyWorker(home) {
+  let py, last = 0, held = "", sent = 0;     // stops a runaway print loop from flooding the page
+  const send = (kind, text) => postMessage({ kind, text });
+  const flush = () => { if (held) send("out", held); held = ""; last = Date.now(); };
+  self.labOut = t => { if (sent > 220000) return; sent += t.length; held += t; if (held.length > 4000 || Date.now() - last > 60) flush(); };
+  self.labInfo = t => { flush(); send("info", t); };
+  self.labImage = b64 => { flush(); send("image", b64); };
+  // NLTK data is kept in the browser, so it downloads once on each computer.
+  self.labFetch = async url => {
+    let store = null, hit = null;
+    try { store = await caches.open("lab-nltk"); hit = await store.match(url); } catch (e) {}
+    if (!hit) {
+      hit = await fetch(url);
+      if (!hit.ok) throw new Error("status " + hit.status);
+      if (store) try { await store.put(url, hit.clone()); } catch (e) {}
+    }
+    return new Uint8Array(await hit.arrayBuffer());
+  };
+  self.labFetchNow = url => {          // for browsers where Python cannot wait
+    const x = new XMLHttpRequest(); x.open("GET", url, false); x.responseType = "arraybuffer"; x.send();
+    if (x.status !== 200) throw new Error("status " + x.status);
+    return new Uint8Array(x.response);
+  };
+  self.onmessage = async e => {
+    const { files, main, input } = e.data; sent = 0;
+    try {
+      if (!py) {
+        send("info", "Starting Python. The first run takes a little longer...\n");
+        const { loadPyodide } = await import(home + "pyodide.mjs");
+        py = await loadPyodide({ indexURL: home });
+        const out = new TextDecoder(), err = new TextDecoder();
+        py.setStdout({ write: b => { self.labOut(out.decode(b, { stream: true })); return b.length; } });
+        py.setStderr({ write: b => { flush(); send("err", err.decode(b, { stream: true })); return b.length; } });
+      }
+    } catch (x) { py = null; send("noload", String(x)); return; }
+    let ok = false;
+    try {
+      const quiet = { messageCallback: () => {}, errorCallback: t => send("err", t + "\n") };
+      for (const f of files) if (f.name.endsWith(".py")) await py.loadPackagesFromImports(f.content.replace(/^\s*[!%].*$/gm, ""), quiet);
+      const code = files.map(f => f.name.endsWith(".py") ? f.content : "").join("\n");
+      if (/\bnltk\b/.test(code)) await py.loadPackage(/\.plot\(/.test(code) ? ["numpy", "matplotlib"] : ["numpy"], quiet);   // NLTK uses these itself
+      py.globals.set("lab_job", py.toPy({ files, main, input }));
+      ok = await py.runPythonAsync(self.labHarness);
+    } catch (x) { flush(); send("err", String(x)); }
+    flush(); send("done", ok ? "ok" : "error");
+  };
+}
+
+// Prepares the student's files, input(), nltk.download() and plt.show(), then runs the program.
+const PY_HARNESS = String.raw`
+def _lab_run(job):
+    import sys, os, io, re, base64, shutil, builtins, traceback, js
+    work = "/home/pyodide/work"
+    os.chdir("/"); shutil.rmtree(work, ignore_errors=True); os.makedirs(work); os.chdir(work)
+    if work not in sys.path: sys.path.insert(0, work)
+    for name, mod in list(sys.modules.items()):
+        if str(getattr(mod, "__file__", "") or "").startswith(work): del sys.modules[name]
+    for f in job["files"]:
+        path = os.path.join(work, f["name"]); os.makedirs(os.path.dirname(path), exist_ok=True)
+        if "b64" in f:
+            with open(path, "wb") as out: out.write(base64.b64decode(f["b64"]))
+        else:
+            text = f["content"]
+            if f["name"].endswith(".py"):
+                if re.search(r"^\s*!\s*pip", text, re.M): js.labInfo("Skipped the !pip line. It is not needed here.\n")
+                text = re.sub(r"^(\s*)([!%].*)$", r"\1pass  # \2", text, flags=re.M)
+            with open(path, "w", encoding="utf-8") as out: out.write(text)
+
+    lines = iter(job["input"].split("\n") if job["input"] else [])
+    def ask(prompt=""):
+        print(prompt, end="")
+        try: line = next(lines)
+        except StopIteration:
+            print(); raise EOFError("Your program asked for input. Type it in the Input box, one line for each input, then click Run.") from None
+        print(line); return line
+    builtins.input = ask
+
+    if "nltk" in sys.modules or any(re.search(r"\bnltk\b", f.get("content", "")) for f in job["files"]):
+        try:
+            import nltk
+            nltk.download = _lab_download
+        except ImportError: pass
+    os.environ["MPLBACKEND"] = "AGG"
+    def show(*a, **k):
+        import matplotlib.pyplot as plt
+        for n in plt.get_fignums():
+            b = io.BytesIO(); plt.figure(n).savefig(b, format="png", bbox_inches="tight")
+            sys.stdout.flush(); js.labImage(base64.b64encode(b.getvalue()).decode())
+        plt.close("all")
+    if any("matplotlib" in f.get("content", "") or ".plot(" in f.get("content", "") for f in job["files"]):
+        try:
+            import matplotlib.pyplot as plt
+            plt.close("all"); plt.show = show
+        except ImportError: pass
+
+    main = os.path.join(work, job["main"])
+    try:
+        with open(main, encoding="utf-8") as f: code = compile(f.read(), main, "exec")
+        exec(code, {"__name__": "__main__", "__file__": main, "__builtins__": builtins})
+        return True
+    except SystemExit as e:
+        return not e.code
+    except BaseException as e:
+        sys.stdout.flush()
+        tb = e.__traceback__
+        while tb and tb.tb_frame.f_code.co_filename != main: tb = tb.tb_next
+        text = "".join(traceback.format_exception(type(e), e, tb)).replace(work + "/", "")
+        sys.stderr.write(text)
+        if isinstance(e, ModuleNotFoundError):
+            sys.stderr.write("\nThis library is not available in the lab compiler. Use Google Colab for this program.\n")
+        return False
+    finally:
+        sys.stdout.flush(); sys.stderr.flush()
+
+_lab_index = {}
+_lab_have = set()
+def _lab_download(info_or_id=None, *args, quiet=False, **kw):
+    import io, zipfile, os, js
+    import xml.etree.ElementTree as ET
+    from pyodide.ffi import run_sync, can_run_sync
+    base = "https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/"
+    def get(url):
+        data = run_sync(js.labFetch(url)) if can_run_sync() else js.labFetchNow(url)
+        return data.to_bytes()
+    if isinstance(info_or_id, (list, tuple)):
+        return all([_lab_download(x, quiet=quiet) for x in info_or_id])
+    if info_or_id in (None, "all", "all-corpora", "all-nltk", "popular", "book"):
+        js.labInfo("Name each word list you need, such as nltk.download('punkt_tab'). Downloading everything is too big here.\n")
+        return False
+    # Newer NLTK looks for these names, so older lab programs need both.
+    names = [info_or_id] + {"punkt": ["punkt_tab"], "averaged_perceptron_tagger": ["averaged_perceptron_tagger_eng"],
+        "maxent_ne_chunker": ["maxent_ne_chunker_tab"]}.get(info_or_id, [])
+    ok = True
+    for name in names:
+        if name in _lab_have: continue
+        try:
+            if not _lab_index:
+                for p in ET.fromstring(get(base + "index.xml")).iter("package"): _lab_index[p.get("id")] = p.get("subdir")
+            if name not in _lab_index:
+                js.labInfo("NLTK has no word list called '" + str(name) + "'. Check the spelling.\n"); ok = False; continue
+            if not quiet: js.labInfo("Getting NLTK data: " + name + "\n")
+            folder = "/usr/share/nltk_data/" + _lab_index[name]
+            os.makedirs(folder, exist_ok=True)
+            zipfile.ZipFile(io.BytesIO(get(base + "packages/" + _lab_index[name] + "/" + name + ".zip"))).extractall(folder)
+            _lab_have.add(name)
+        except Exception as e:
+            js.labInfo("Could not download '" + str(name) + "'. Check the internet connection, then click Run again.\n"); ok = False
+    return ok
+
+_lab_run(lab_job.to_py() if hasattr(lab_job, "to_py") else lab_job)
+`;
+
+function pyShow(text, kind) {
+  const box = $("pyOut"), low = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  if (kind === "image") { const i = new Image(); i.alt = "Chart from your program"; i.src = "data:image/png;base64," + text; box.append(i); }
+  else {
+    if (pyChars > 200000) return;
+    pyChars += text.length;
+    if (pyChars > 200000) text += "\n... Too much output, so the rest is hidden.\n";
+    const s = document.createElement("span"); s.className = kind === "out" ? "" : kind; s.textContent = text; box.append(s);
+  }
+  if (low) box.scrollTop = box.scrollHeight;
+}
+function pyEnd() { pyBusy = null; $("wRun").disabled = false; $("pyStop").disabled = true; }
+function pyKill() { if (py) py.terminate(); py = null; pyEnd(); }
+function pyReset() { if (pyBusy) pyKill(); $("pyOut").replaceChildren(); $("pyIn").value = ""; }
+
+function runPython() {
+  if (pyBusy) return;
+  const main = active.endsWith(".py") ? active : (files.find(f => f.name === "main.py") || files.find(f => f.name.endsWith(".py")) || {}).name;
+  if (!main) { say("Add a Python file first, such as main.py.", "warn"); return; }
+  if (!py) {
+    const url = URL.createObjectURL(new Blob(["self.labHarness = " + JSON.stringify(PY_HARNESS) + ";(" + pyWorker + ")(" + JSON.stringify(PYODIDE) + ")"], { type: "text/javascript" }));
+    py = new Worker(url, { type: "module" });
+    const me = py;
+    py.onmessage = e => {
+      if (me !== py || !pyBusy) return;
+      const { kind, text } = e.data, code = pyBusy;
+      if (kind === "done") {
+        pyEnd(); ranCode = code;
+        if (!$("pyOut").childNodes.length) pyShow("(Your program finished without printing anything.)", "info");
+        say(text === "ok" ? "Program finished running. Check your output, then click Save to GitHub."
+          : "Your program stopped with an error. Read the red text, fix it and run again. You can still save it.", text === "ok" ? "ok" : "warn");
+      } else if (kind === "noload") {
+        pyKill(); ranCode = code;
+        say("Python could not load. Check the internet connection. If it keeps happening, ask your network admin to allow cdn.jsdelivr.net. You can still save to GitHub.", "warn");
+      } else pyShow(text, kind);
+    };
+    py.onerror = () => { if (me === py && pyBusy) { ranCode = pyBusy; pyKill(); say("Python stopped working. Click Run to try again. You can still save to GitHub.", "warn"); } };
+  }
+  pyBusy = JSON.stringify(files); pyChars = 0;
+  $("pyOut").replaceChildren(); $("wRun").disabled = true; $("pyStop").disabled = false; $("next").hidden = true;
+  say("Running " + main + "..."); keep();
+  py.postMessage({ files: JSON.parse(pyBusy), main, input: $("pyIn").value.replace(/\n$/, "") });
+}
+$("pyStop").onclick = () => {
+  if (!pyBusy) return;
+  ranCode = pyBusy; pyKill(); pyShow("\nStopped.\n", "info");
+  say("Program stopped. You can change it and run again, or save it.", "warn");
+};
 // ==========================================================================
 
 begin();
