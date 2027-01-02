@@ -62,6 +62,11 @@
   .inbox textarea { display:block; width:100%; height:54px; min-height:0; margin:4px 0 0; }
   .out { flex:1; min-height:200px; overflow:auto; padding:10px; font:14px/1.45 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; background:#fff; }
   .out .err { color:#b42318; } .out .info { color:var(--mute); } .out img { display:block; max-width:100%; }
+  .graph { flex:none; border-top:2px solid var(--go); background:#fff; }
+  .graph .tools b { color:var(--ink); font-size:14px; margin-right:6px; }
+  .graph textarea { display:block; height:54px; margin:4px 0 0; }
+  .graph .pics { padding:10px; display:flex; flex-wrap:wrap; gap:12px; } .graph img { max-width:100%; max-height:420px; }
+  .graph .pics .warn { color:var(--warn); white-space:pre-wrap; }
   .notes { max-height:110px; overflow:auto; margin:0; padding:6px 10px; border-top:1px solid var(--line);
            font:13px/1.4 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; background:#fff6e5; color:var(--warn); }
   @media (max-width:760px) {
@@ -99,6 +104,15 @@
     <textarea id="manual" readonly hidden aria-label="Your code"></textarea>
   </div>
   <div class="frame"><iframe id="oc" title="Code compiler" allow="clipboard-read; clipboard-write"></iframe></div>
+  <section class="graph" id="graph" hidden aria-label="Graph">
+    <div class="tools"><b>Graph</b>
+      <button class="btn save" id="gDraw">Show graph</button>
+      <button class="btn" id="gStop" hidden>Stop</button>
+      <span id="gNote" role="status"></span></div>
+    <label class="inbox" id="gAsk" hidden>Your program asks for input. Type the same input here, one line for each, then click Show graph.
+      <textarea id="gIn" spellcheck="false"></textarea></label>
+    <div class="pics" id="gPics" hidden></div>
+  </section>
   <div class="web" id="web" hidden>
     <div class="pane">
       <div class="tools">
@@ -246,7 +260,7 @@ function say(text, kind) { $("status").textContent = text; $("status").className
 const langFor = l => (l.byExperiment || {})[$("exp").value.slice(10)] || l.language;
 
 function loadCompiler(id) {
-  lang = id; files = []; ranCode = null; edited = false;
+  lang = id; files = []; ranCode = null; edited = false; graphReset();
   $("pickBox").hidden = true; $("next").hidden = true;
   $("oc").parentNode.hidden = isWeb();
   $("web").hidden = !isWeb() || !$("exp").value;
@@ -352,9 +366,11 @@ window.addEventListener("message", e => {
     if (hadChoice && names.includes(old)) $("pick").value = old;
     $("pickBox").hidden = names.length < 2;
   }
+  graphPanel();
   if (d.action === "runComplete") {
     ranCode = JSON.stringify(files);
     say("Program finished running. Check your output, then click Save to GitHub.", "ok");
+    if (!$("graph").hidden && $("gAsk").hidden) drawGraph();     // the graph appears by itself after Run
   }
 });
 
@@ -878,6 +894,7 @@ function pyWorker(home) {
 const PY_HARNESS = String.raw`
 def _lab_run(job):
     import sys, os, io, re, base64, shutil, builtins, traceback, js
+    import warnings; warnings.filterwarnings("ignore", category=DeprecationWarning); warnings.filterwarnings("ignore", message="JsProxy")
     work = "/home/pyodide/work"
     os.chdir("/"); shutil.rmtree(work, ignore_errors=True); os.makedirs(work); os.chdir(work)
     if work not in sys.path: sys.path.insert(0, work)
@@ -993,13 +1010,66 @@ function pyEnd() { pyBusy = null; $("wRun").disabled = false; $("pyStop").disabl
 function pyKill() { if (py) py.terminate(); py = null; pyEnd(); }
 function pyReset() { if (pyBusy) pyKill(); $("pyOut").replaceChildren(); $("pyIn").value = ""; }
 
+function newPyWorker() {
+  const url = URL.createObjectURL(new Blob(["self.labHarness = " + JSON.stringify(PY_HARNESS) + ";(" + pyWorker + ")(" + JSON.stringify(PYODIDE) + ")"], { type: "text/javascript" }));
+  return new Worker(url, { type: "module" });
+}
+
+// ---------------- Graphs for OneCompiler Python ----------------
+// OneCompiler shows only text for Python, so the graph is drawn here, in the student's browser.
+let gw = null, gBusy = false, gCode = "", gErr = "";
+const pyText = () => files.filter(f => f.name.endsWith(".py")).map(f => f.content.replace(/^\s*#.*$/gm, "")).join("\n");
+const hasGraph = () => lang === "python" && /\bmatplotlib\b/.test(pyText()) && /\bshow\s*\(/.test(pyText());
+function graphEnd() { gBusy = false; $("gDraw").disabled = false; $("gStop").hidden = true; }
+function graphKill() { if (gw) gw.terminate(); gw = null; graphEnd(); }
+function graphReset() { if (gBusy) graphKill(); gCode = ""; $("graph").hidden = true; $("gIn").value = ""; $("gNote").textContent = ""; $("gPics").replaceChildren(); $("gPics").hidden = true; }
+function graphPanel() {
+  if (!hasGraph()) { if (!$("graph").hidden) graphReset(); return; }
+  $("graph").hidden = false;
+  $("gAsk").hidden = !/\binput\s*\(/.test(pyText());
+  if (gCode && !gBusy) $("gNote").textContent = gCode === JSON.stringify(files) ? "" : "You changed the program. Click Run again to update the graph.";
+}
+function graphFail(text) {
+  const p = document.createElement("div"); p.className = "warn"; p.textContent = text;
+  $("gPics").append(p); $("gPics").hidden = false; $("gNote").textContent = "";
+}
+function drawGraph() {
+  if (gBusy || !hasGraph()) return;
+  const main = (files.find(f => f.name === "main.py") || files.find(f => f.name.endsWith(".py"))).name;
+  if (!gw) {
+    gw = newPyWorker(); const me = gw;
+    gw.onmessage = e => {
+      if (me !== gw || !gBusy) return;
+      const { kind, text } = e.data;
+      if (kind === "image") {
+        const i = new Image(); i.alt = "Graph from your program"; i.onload = () => $("graph").scrollIntoView({ block: "end" });
+        i.src = "data:image/png;base64," + text; $("gPics").append(i); $("gPics").hidden = false;
+      } else if (kind === "err") gErr = (gErr + text).slice(-4000);
+      else if (kind === "noload") { graphKill(); graphFail("The graph could not load. Check the internet connection. If it keeps happening, ask your network admin to allow cdn.jsdelivr.net."); }
+      else if (kind === "done") {
+        graphEnd(); $("gNote").textContent = gCode === JSON.stringify(files) ? "" : "You changed the program. Click Run again to update the graph.";
+        const lines = gErr.trim().split("\n").filter(l => l.trim());
+        if (text !== "ok") graphFail("The graph stopped with an error:\n" + (lines.filter(l => /^\w*(Error|Exception|Interrupt)\b/.test(l)).pop() || lines.pop() || "Unknown error") +
+          (/ModuleNotFoundError/.test(gErr) ? "\nThis library cannot draw graphs here. Use Google Colab for this program." : ""));
+        else if (!$("gPics").querySelector("img")) graphFail("Your program did not draw a graph. Check that it uses plt.show().");
+      }
+    };
+    gw.onerror = () => { if (me === gw && gBusy) { graphKill(); graphFail("The graph stopped working. Click Show graph to try again."); } };
+  }
+  gBusy = true; gErr = ""; gCode = JSON.stringify(files);
+  $("gPics").replaceChildren(); $("gPics").hidden = true; $("gDraw").disabled = true; $("gStop").hidden = false;
+  $("gNote").textContent = "Drawing the graph. The first time takes a little longer...";
+  gw.postMessage({ files: JSON.parse(gCode), main, input: $("gIn").value.replace(/\n$/, "") });
+}
+$("gDraw").onclick = drawGraph;
+$("gStop").onclick = () => { graphKill(); $("gNote").textContent = "Stopped."; };
+
 function runPython() {
   if (pyBusy) return;
   const main = active.endsWith(".py") ? active : (files.find(f => f.name === "main.py") || files.find(f => f.name.endsWith(".py")) || {}).name;
   if (!main) { say("Add a Python file first, such as main.py.", "warn"); return; }
   if (!py) {
-    const url = URL.createObjectURL(new Blob(["self.labHarness = " + JSON.stringify(PY_HARNESS) + ";(" + pyWorker + ")(" + JSON.stringify(PYODIDE) + ")"], { type: "text/javascript" }));
-    py = new Worker(url, { type: "module" });
+    py = newPyWorker();
     const me = py;
     py.onmessage = e => {
       if (me !== py || !pyBusy) return;
